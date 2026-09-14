@@ -16,7 +16,7 @@ from PIL import Image
 st.set_page_config(
     page_title="PMU Load Forecasting", 
     layout="wide", 
-    page_icon="⚡"
+    page_icon=Image.open("img/labspot_logo.png")
 )
 
 # Ensure the 'src' module can be found by joblib when loading custom classes
@@ -79,15 +79,16 @@ df_precision, df_accuracy = load_reports()
 # ---------------------------------------------------------
 st.title("Low-Voltage PMU Load Forecasting")
 st.markdown("""
-**Federal University of Santa Catarina (UFSC) | LABSPOT** 
+- **Author:** Eduardo Borgonha Lopes, B.Sc. Student in Electrical Engineering
+- **Advisor:** Prof. Miguel Moreto, Ph.D.
 """)
 
 # Creating the 4 main Tabs for logical storytelling
 tab1, tab2, tab3, tab4 = st.tabs([
-    "1. Problem Setup",
-    "2. Temporal Forecasting", 
-    "3. Spatial Importance", 
-    "4. Stress Test (IEEE C37.118.1)"
+    "1. Project Overview",
+    "2. Predictive Performance", 
+    "3. Spatial Feature Importance", 
+    "4. Stress Test"
 ])
 
 # =========================================================
@@ -100,9 +101,28 @@ with tab1:
     
     with col_text:
         st.markdown("""
-        ### Abstract
-        EXPLICAR O PROJETO
-        
+        ### Project Overview:
+
+        Electrical distribution systems are undergoing a structural transition, shifting from a passive and unidirectional paradigm to Active Distribution Networks. This transformation is driven by the large-scale integration of Distributed Energy Resources (DERs), including intermittent renewable generation and electric vehicles, which drastically alter the system's electrical dynamics and render traditional deterministic approaches highly complex. 
+
+        In this scenario of high volatility, short-term load forecasting emerges as an indispensable operational tool. Concurrently, Phasor Measurement Units (PMUs) are being progressively incorporated into distribution systems, providing high-resolution, synchronized measurements of voltage and current phasors.
+
+        #### Objectives and Methodology
+
+        This project investigates the viability and efficacy of machine learning algorithms for short-term (1h) load forecasting utilizing exclusively low-voltage phasor data. 
+
+        The methodological framework encompasses:
+        *   **Data Simulation:** Generation of synthetic operational data via OpenDSS using the SMART-DS dataset.
+        *   **Feature Engineering:** Dimensionality reduction using symmetrical components, cyclical temporal encoding (sine/cosine), and the application of temporal lags.
+        *   **Predictive Modeling:** Training and hyperparameter tuning of baseline and advanced regressors, including Multiple Linear Regression, Support Vector Regression (SVR), Random Forest, and XGBoost.
+
+        #### Resilience and Stress Testing
+
+        A critical component of this study is the evaluation of model robustness against inherent instrumental uncertainties. A stress-test orchestrator was developed to inject stochastic phasor noise into the test dataset. This degradation model couples the von Mises distribution (for magnitude error modulation) with a uniform distribution (for angular displacement), strictly simulating the Total Vector Error (TVE) limits stipulated by the IEEE C37.118.1 standard.
+
+        #### Key Findings
+
+        The results demonstrate the predictive superiority of tree-based ensembles. Under ideal conditions, the XGBoost algorithm achieved the highest accuracy. Most notably, under the stress test, XGBoost exhibited significant resilience, maintaining reliable load predictions even when subjected to severe data degradation and systematic bias, whereas hyperplane-based methods suffered immediate performance collapse.
         """)
         
     with col_logos:
@@ -110,10 +130,26 @@ with tab1:
         labspot_logo = Path("img/labspot_logo.png")
         
         st.info("🏛️ **UFSC** - Federal University of Santa Catarina")
-        if ufsc_logo.exists(): st.image(Image.open(ufsc_logo), width=200)
+        if ufsc_logo.exists(): st.markdown(
+        """
+        <div style="display: flex; justify-content: center;">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/6/6f/Brasao_UFSC_vertical_extenso.svg?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=original" width="200">
+        </div> 
+
+        ###
+        """,
+        unsafe_allow_html=True
+    )
             
-        st.success("🔬 **labspot** - Power Systems Laboratory")
-        if labspot_logo.exists(): st.image(Image.open(labspot_logo), width=200)
+        st.success("🔬 **LABSPOT** - Power Systems Laboratory")
+        if labspot_logo.exists(): st.markdown(
+        """
+        <div style="display: flex; justify-content: center;">
+            <img src="https://labspot.paginas.ufsc.br/files/2018/10/cropped-Imagem2.png" width="200">
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
     st.markdown("---")
     
@@ -142,8 +178,8 @@ with tab1:
         v_max = master_df[v_cols].max().max() if v_cols else 1.0
         
         col1.metric("Peak Consumption", f"{p_max:,.2f} kW")
-        col2.metric("Max Reverse Flow", f"{p_min:,.2f} kW", delta="Active Generation", delta_color="inverse")
-        col3.metric("Max Overvoltage", f"{v_max:.4f} PU", delta="Potential Violation", delta_color="inverse")
+        col2.metric("Max Reverse Flow", f"{p_min:,.2f} kW")
+        col3.metric("Max Voltage", f"{v_max:.4f} PU")
         
         st.markdown("<br>", unsafe_allow_html=True)
         
@@ -166,7 +202,7 @@ with tab1:
             st.plotly_chart(fig_duck, use_container_width=True)
             
         with fig_col2:
-            st.markdown("#### Voltage Rise")
+            st.markdown("#### Scatter Plot |V| x P")
             if v_cols:
                 default_idx = v_cols.index('V_p13udt18508lv') if 'V_p13udt18508lv' in v_cols else 0
                 selected_bus = st.selectbox("Select Low-Voltage Bus for Scatter Plot:", v_cols, index=default_idx)
