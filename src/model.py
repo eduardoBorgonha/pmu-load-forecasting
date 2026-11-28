@@ -22,6 +22,7 @@ class Model:
         self.tscv = TimeSeriesSplit(n_splits=n_splits)
         
         # Performance and CV metrics dictionaries
+        self.search_results: Optional[pd.DataFrame] = None   # filled by tune_hyperparameters
         self.performance_metrics: Dict[str, float] = {}
         self.cv_metrics: Dict[str, float] = {}
         self.training_metrics: Dict[str, Any] = {'feature_importances': None}
@@ -141,20 +142,35 @@ class Model:
       
     def tune_hyperparameters(self, X_train: pd.DataFrame, y_train: pd.Series, param_grid: Dict, n_iter: int = 50000) -> Dict:
         """
-        Performs Randomized Search CV for hyperparameter tuning using temporal CV.
-        Uses refit=False to preserve subsequent training chronometers.
+        Hyperparameter search with RandomizedSearchCV and TimeSeriesSplit, selecting the
+        combination with the lowest mean CV RMSE.
+
+        The search samples min(n_iter, grid size) combinations without replacement (fixed seed),
+        so it is exhaustive when n_iter is at least the grid size.
+
+        refit=False: the selected parameters are set on the pipeline, and the final fit is done
+        by train(), so that the reported training time refers to a single fit.
         """
-        print(f"[{self.model_name}] Running Randomized Search CV (n_iter={n_iter})...")
+        n_grid = int(np.prod([len(v) for v in param_grid.values()]))
+        print(f"[{self.model_name}] Hyperparameter search: {min(n_iter, n_grid)} of {n_grid} combinations "
+              f"x {self.tscv.get_n_splits()} folds...")
 
         X_train_filtered = X_train[self.features]
         self._build_pipeline() 
+
+        # The search runs the fits in parallel (n_jobs=-1). To avoid oversubscribing the CPU,
+        # estimators with their own n_jobs use a single thread during the search; their original
+        # value is restored for the final training.
+        inner_n_jobs = self.pipeline.named_steps['regressor'].get_params().get('n_jobs', None)
+        if inner_n_jobs is not None:
+            self.pipeline.set_params(regressor__n_jobs=1)
 
         param_distributions = {f'regressor__{key}': val for key, val in param_grid.items()}
 
         random_search = RandomizedSearchCV(
             estimator=self.pipeline,
             param_distributions=param_distributions,
-            n_iter=n_iter,
+            n_iter=min(n_iter, n_grid),
             cv=self.tscv,
             scoring=['neg_root_mean_squared_error', 'neg_mean_absolute_error', 'neg_mean_absolute_percentage_error', 'r2'],
             n_jobs=-1,
@@ -165,6 +181,16 @@ class Model:
 
         random_search.fit(X_train_filtered, y_train)
         results = random_search.cv_results_
+
+        # Keep a summary of every evaluated combination (exported by notebook 03)
+        summary_cols = ['params', 'rank_test_neg_root_mean_squared_error',
+                        'mean_test_neg_root_mean_squared_error', 'std_test_neg_root_mean_squared_error',
+                        'mean_test_neg_mean_absolute_error', 'mean_test_r2', 'mean_fit_time']
+        summary = {c: results[c] for c in summary_cols}
+        summary['params'] = [{k.replace('regressor__', ''): v for k, v in p.items()} for p in results['params']]
+        self.search_results = (pd.DataFrame(summary)
+                               .sort_values('rank_test_neg_root_mean_squared_error')
+                               .reset_index(drop=True))
         
         best_idx = np.argmin(results['rank_test_neg_root_mean_squared_error'])
 
@@ -183,5 +209,7 @@ class Model:
         print(f"[{self.model_name}] Best parameters found: {best_params_clean}")
 
         self.pipeline.set_params(**best_params_raw)
+        if inner_n_jobs is not None:
+            self.pipeline.set_params(regressor__n_jobs=inner_n_jobs)
         
         return best_params_clean

@@ -3,21 +3,24 @@ import pandas as pd
 
 def get_base_dir():
     """
-    Returns the base directory of the script or the current working directory 
-    if running inside a Jupyter Notebook.
+    Returns the directory of this module (src/). Data paths are built relative to it,
+    so the functions work regardless of the current working directory.
+    The fallback to the current working directory is only used if __file__ is undefined.
     """
     try:
         return os.path.dirname(__file__)
     except NameError:
-        # __file__ does not exist in Jupyter notebooks
         return os.getcwd()
 
 def load_all_raw():
     """
-    Returns a dictionary containing the raw dataframes with the following structure:
-    2016 -> dict with 2016 dataframes
-    2017 -> dict with 2017 dataframes
-    2018 -> dict with 2018 dataframes
+    Loads the raw simulation outputs (one parquet file per bus, plus 'power_source'
+    with the feeder-head active power) for 2016, 2017 and 2018.
+
+    Expected location:
+    data/raw/<year>/solar_medium_batteries_none_timeseries/p13uhs0_1247--p13udt13213/run_<year>-01-1_<days>_days/
+
+    Returns a dictionary {year: {file_name: DataFrame}}.
     """
     data_dict = {}
     year = 2016

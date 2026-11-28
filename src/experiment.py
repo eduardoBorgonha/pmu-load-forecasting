@@ -16,7 +16,8 @@ class Experiment:
                  X_train: pd.DataFrame, 
                  y_train: pd.Series, 
                  X_test: pd.DataFrame, 
-                 y_test: pd.Series):
+                 y_test: pd.Series,
+                 n_iter_dict: Optional[Dict[str, int]] = None):
         
         self.model_dict = model_dict
         self.hyp_dict = hyp_dict
@@ -25,6 +26,9 @@ class Experiment:
         self.y_train = y_train
         self.X_test = X_test
         self.y_test = y_test
+        # Number of combinations evaluated per model in the hyperparameter search
+        # (models not listed: exhaustive search over their grid)
+        self.n_iter_dict = n_iter_dict or {}
 
         self.final_results: List[Dict] = []
 
@@ -45,13 +49,14 @@ class Experiment:
             cur_model = self.model_dict[model_name]
 
             # 1. CV or RandomizedSearchCV (without refit):
-            if self.hyp_dict[model_name] is None:
+            if self.hyp_dict.get(model_name) is None:
                 cur_model.run_cv(X_train=self.X_train, y_train=self.y_train)
             else:
                 cur_model.tune_hyperparameters(
                     X_train=self.X_train,
                     y_train=self.y_train,
-                    param_grid=self.hyp_dict[model_name]
+                    param_grid=self.hyp_dict[model_name],
+                    n_iter=self.n_iter_dict.get(model_name, 50000)
                 )
                 
             # 2. Training:
@@ -90,7 +95,7 @@ class Experiment:
             model_names = list(self.model_dict.keys())
         
         if len(model_names) > 4:
-            print("⚠️ Maximum of 4 models allowed. Plotting only the first 4.")
+            print("Warning: Maximum of 4 models allowed. Plotting only the first 4.")
             model_names = model_names[:4]
         
         # Define subplot layout
@@ -109,14 +114,14 @@ class Experiment:
         
         for idx, model_name in enumerate(model_names):
             if model_name not in self.model_dict:
-                print(f"⚠️ Model '{model_name}' not found.")
+                print(f"Warning: Model '{model_name}' not found.")
                 continue
             
             model = self.model_dict[model_name]
             df_imp = model.training_metrics.get('feature_importances')
             
             if df_imp is None:
-                print(f"⚠️ Model '{model_name}' does not have calculated feature importances.")
+                print(f"Warning: Model '{model_name}' does not have calculated feature importances.")
                 continue
             
             df_top = df_imp.head(top_n)
@@ -152,7 +157,7 @@ class Experiment:
             model_names = list(self.model_dict.keys())
         
         if len(model_names) > 4:
-            print("⚠️ Maximum of 4 models allowed. Plotting only the first 4.")
+            print("Warning: Maximum of 4 models allowed. Plotting only the first 4.")
             model_names = model_names[:4]
         
         nrows = (len(model_names) + 1) // 2
@@ -167,13 +172,13 @@ class Experiment:
         
         for idx, model_name in enumerate(model_names):
             if model_name not in self.model_dict:
-                print(f"⚠️ Model '{model_name}' not found.")
+                print(f"Warning: Model '{model_name}' not found.")
                 continue
             
             model = self.model_dict[model_name]
             
             if model.residuals is None:
-                print(f"⚠️ Model '{model_name}' was not evaluated (residuals are None).")
+                print(f"Warning: Model '{model_name}' was not evaluated (residuals are None).")
                 continue
             
             ax = fig.add_subplot(gs1[idx // ncols, idx % ncols])

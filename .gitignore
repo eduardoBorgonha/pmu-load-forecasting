@@ -6,3 +6,5 @@ data/processed/*.parquet
 *.pkl
 .DS_Store
 models/*
+
+reports/Relatório_IC___Eduardo_Borgonha_Lopes-2.pdf

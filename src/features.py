@@ -2,7 +2,8 @@ import pandas as pd
 import numpy as np
 from typing import List
 
-# Feature sets extracted from the dataset columns (Strictly LV buses)
+# Phasor feature columns of the 19 LV buses. The MV bus p13umv66 and the
+# reference bus (V_ref, Angle_ref) are not included.
 VOLTAGE_FEATURES = [
     'V_p13udt18527lv', 'V_p13udt17970lv', 'V_p13udt17971lv', 
     'V_p13udt18196lv', 'V_p13udt18972lv', 'V_p13udt18185lv', 

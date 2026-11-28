@@ -124,8 +124,15 @@ def create_voltage_dict_pu(voltage_dict: dict) -> dict:
 
 def create_master_df(voltage_dict_pu: dict, p_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Aggregates the total active power and the reference-relative angles 
-    into a final master dataframe ready for modeling.
+    Builds the master dataframe used for modeling:
+    - P_TOTAL: sum of the three phase active powers at the feeder head (kW);
+    - V_ref, Angle_ref: positive-sequence voltage (pu) and angle (deg) of the reference bus
+      p13udt13213 (medium-voltage bus at the feeder head);
+    - V_<bus>: positive-sequence (3-phase) or line-to-line (split-phase) voltage magnitude in pu;
+    - D_Angle_<bus>: Angle_ref - angle of the bus voltage (deg, not wrapped to [-180, 180)).
+      For split-phase buses this angle includes an offset of about 0 or +/-120 deg, depending on
+      the primary phase that feeds the service transformer.
+    Columns are selected by position; see notebook 01 for the column order.
     """
     ref_bus = "p13udt13213"
     df = pd.DataFrame(index=voltage_dict_pu[ref_bus].index)
