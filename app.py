@@ -110,47 +110,43 @@ with tab1:
 
         #### Data and Methodology
 
-        *   **Data:** quasi-static time-series power flow simulations (OpenDSS, 15-min time step, 2016–2018) of one SMART-DS feeder, scenario with medium PV penetration and no batteries. The simulated bus voltages are used as noise-free synchrophasor measurements.
-        *   **Features:** for each of the 19 LV buses, the positive-sequence voltage (three-phase buses) or the line-to-line voltage (split-phase buses) in p.u., and its angle relative to the medium-voltage bus at the feeder head; both lagged by 1 h and 1 h 15 min. Sine/cosine encodings of hour, weekday and month are added.
-        *   **Models:** Linear Regression, Linear SVR, Random Forest and XGBoost, trained on 2016–2017 and evaluated on 2018. A 1-hour persistence forecast, which uses the measured feeder-head power instead of phasors, is included as a naive reference.
+        *   **Data:** quasi-static time-series power flow simulations (OpenDSS, 15-min time step, 2016–2018) of a SMART-DS feeder with PV generation.
+        *   **Features:** voltage magnitude and angle of 19 LV buses, lagged by 1 h and 1 h 15 min, plus calendar encodings.
+        *   **Models:** Linear Regression, Linear SVR, Random Forest and XGBoost, trained on 2016–2017 and tested on 2018, compared with a 1-hour persistence forecast.
+        *   **Robustness:** the trained models are evaluated with phasor errors within the IEEE C37.118.1 limit (1 % TVE): random errors and a constant angle offset at the reference PMU.
 
-        #### Sensitivity to Measurement Errors
+        #### Key Findings
 
-        The trained models are also evaluated on test data in which errors are added to the raw voltage phasors before the features are computed, with a Total Vector Error (TVE) of at most 1 %, the steady-state limit of IEEE C37.118.1. Two tests use zero-mean random errors on all phasors; a third test applies a constant angle offset to the reference PMU (systematic error). See tab 4.
+        *   XGBoost and Random Forest reach a test RMSE of about 440–460 kW (MAPE ≈ 6 %), 45–47 % lower than the 1-hour persistence forecast. The linear models perform worse than persistence.
+        *   This gain depends on measurement quality. With zero-mean random errors, the tree-based models lose their advantage over persistence when the mean TVE reaches about 0.2–0.4 %. With a constant angle offset of 0.14° at the reference PMU (about 6.6 µs of timing error), they are already worse than persistence. Both levels are well below the 1 % TVE limit.
 
-        #### Scope and Limitations
+        #### Next Steps
 
-        *   All results come from a single simulated feeder.
-        *   The angle reference is a medium-voltage bus at the feeder head.
-        *   In the random-error tests, each level uses a single noise realization.
-        *   The only systematic error tested is an angle offset at the reference PMU.
+        *   Other feeders and PV scenarios, and field measurements.
+        *   Repeated noise realizations and other systematic errors (e.g., magnitude calibration errors).
+        *   Combining phasors with past values of the feeder power.
         """)
+
+        with st.expander("Assumptions"):
+            st.markdown("""
+            *   One SMART-DS feeder (San Francisco region), scenario with medium PV penetration and no batteries.
+            *   Simulated 15-min snapshots are used as phasor measurements; PMU dynamics and reporting rates are not modeled.
+            *   Three-phase buses use the positive-sequence voltage and split-phase buses the line-to-line voltage, in p.u. Angles are relative to the medium-voltage bus at the feeder head.
+            *   In the random-error tests, the error is zero-mean and each level uses one noise realization. The target is kept noise-free.
+            """)
         
     with col_logos:
+        # Logos are read from the local img/ folder (no external links)
         ufsc_logo = Path("img/ufsc_logo.png")
         labspot_logo = Path("img/labspot_logo.png")
         
         st.info("**UFSC** - Federal University of Santa Catarina")
-        if ufsc_logo.exists(): st.markdown(
-        """
-        <div style="display: flex; justify-content: center;">
-            <img src="https://upload.wikimedia.org/wikipedia/commons/6/6f/Brasao_UFSC_vertical_extenso.svg?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=original" width="200">
-        </div> 
-
-        ###
-        """,
-        unsafe_allow_html=True
-    )
+        if ufsc_logo.exists():
+            st.image(str(ufsc_logo), width=200)
             
         st.success("**LABSPOT** - Power Systems Laboratory")
-        if labspot_logo.exists(): st.markdown(
-        """
-        <div style="display: flex; justify-content: center;">
-            <img src="https://labspot.paginas.ufsc.br/files/2018/10/cropped-Imagem2.png" width="200">
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+        if labspot_logo.exists():
+            st.image(str(labspot_logo), width=200)
 
     st.markdown("---")
     
@@ -160,7 +156,7 @@ with tab1:
         # Side columns center the image on wide screens
         _, col_img, _ = st.columns([1, 4, 1])
         with col_img:
-            st.image(Image.open(IMG_PATH), caption="Simulated SMART-DS feeder and location of the LV measurement points", use_container_width=True)
+            st.image(Image.open(IMG_PATH), caption="Simulated SMART-DS feeder and location of the LV measurement points", width="stretch")
     else:
         st.warning(f"Diagram image not found at `{IMG_PATH}`.")
 
@@ -200,7 +196,7 @@ with tab1:
             fig_duck.data[0].x = duck_curve.index
             # Shaded band: approximate hours of highest PV output (10 h to 14 h)
             fig_duck.add_vrect(x0=10, x1=14, fillcolor="orange", opacity=0.2, layer="below", line_width=0, annotation_text="Approx. PV peak")
-            st.plotly_chart(fig_duck, use_container_width=True)
+            st.plotly_chart(fig_duck, width="stretch")
             
         with fig_col2:
             st.markdown("#### Bus Voltage Magnitude vs. Feeder Net Load")
@@ -218,9 +214,22 @@ with tab1:
                 )
                 fig_vr.add_vline(x=0, line_dash="dash", line_color="red", annotation_text="P = 0")
                 fig_vr.add_hline(y=scatter_df['V_ref'].mean(), line_dash="dash", line_color="orange", annotation_text="Mean V_ref (feeder head)")
-                st.plotly_chart(fig_vr, use_container_width=True)
+                st.plotly_chart(fig_vr, width="stretch")
             else:
                 st.warning("No voltage columns found in the dataset.")
+
+        # 3. Main observations from the exploratory analysis (notebook 02)
+        st.markdown("""
+        #### What the Data Shows
+
+        Load statistics refer to the training years (2016–2017) unless stated otherwise; voltages and angles to the full dataset.
+
+        *   **Daily and weekly cycles:** the average net load is lowest around midday (about 3.2 MW at 12 h, when PV generation offsets part of the demand) and highest in the evening (about 8.4 MW at 19 h). Weekend load is about 12 % lower than on weekdays. The autocorrelation has peaks at one day and one week.
+        *   **Seasonal and yearly changes:** monthly averages range from about 5.2 MW (May) to 6.5 MW (December–January). The mean load also changes from year to year (6.0, 5.6 and 6.4 MW in 2016, 2017 and 2018), so the test year is not identical to the training years.
+        *   **Reverse power flow is rare:** net load ≤ 0 at the feeder head occurs in 63 of the 70,175 training samples (2017, between 11 h and 14 h).
+        *   **Voltages:** the feeder-head voltage is almost constant (1.029–1.030 pu); LV voltages reach about 1.045 pu and decrease as the feeder load increases.
+        *   **Angles:** the angle of the LV buses relative to the feeder head follows the feeder power closely (correlation up to 0.98), as expected from power flow through the network impedances. This is the main information used by the models.
+        """)
     else:
         st.warning("Dataset not found. Please place `master_df.parquet` in `data/processed/`.")
 
@@ -231,6 +240,16 @@ with tab2:
     st.header("Forecasting Performance on the Test Set (2018)")
     st.caption("1-hour-ahead forecast of the feeder net active power. Metrics computed on noise-free test data. "
                "Test_MAPE is a fraction (0.058 = 5.8 %). Persistence_1h is the naive reference P(t) = P(t − 1 h).")
+
+    with st.expander("Training and validation"):
+        st.markdown("""
+        *   **Chronological split:** training and model selection on 2016–2017; the year 2018 is kept apart for the final test. The data are never shuffled.
+        *   **No look-ahead:** the phasor features are the measurements 1 h and 1 h 15 min before the target time; the calendar features (sine/cosine of hour, weekday and month) refer to the target time, which is known in advance.
+        *   **Pipeline:** standardization + regressor. The scaler is fitted only on the training data of each split, so no information from the validation or test data is used.
+        *   **Time-series cross-validation:** 5 expanding-window folds (`TimeSeriesSplit`): each fold is trained on the past and validated on the following period.
+        *   **Hyperparameter search:** combinations ranked by mean cross-validation RMSE (exhaustive for Linear SVR and XGBoost, 60 random combinations for Random Forest); the selected model is retrained on 2016–2017.
+        *   **Reference:** the models are compared with a 1-hour persistence forecast, which uses the measured feeder power instead of phasors.
+        """)
 
     if models_dict and master_df is not None:
 
@@ -266,7 +285,7 @@ with tab2:
         df_metrics = pd.DataFrame(metrics_list)
         if 'Test_RMSE' in df_metrics.columns:
             df_metrics = df_metrics.sort_values(by='Test_RMSE')
-            st.dataframe(df_metrics.style.highlight_min(subset=['Test_RMSE', 'Test_MAE'], color='lightgreen'), use_container_width=True)
+            st.dataframe(df_metrics.style.highlight_min(subset=['Test_RMSE', 'Test_MAE'], color='lightgreen'), width="stretch")
 
         # --- 2. Interactive Time Series ---
         st.subheader("Time Series: Actual vs. Forecast")
@@ -287,7 +306,7 @@ with tab2:
         fig_ts.add_trace(go.Scatter(x=df_plot_filtered['Date'], y=df_plot_filtered['Predicted Power (kW)'], mode='lines', name=f'Predicted ({selected_model_name})', line=dict(color='darkorange', width=2, dash='dot')))
         
         fig_ts.update_layout(hovermode="x unified", legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
-        st.plotly_chart(fig_ts, use_container_width=True)
+        st.plotly_chart(fig_ts, width="stretch")
         
         st.markdown("---")
         
@@ -313,7 +332,7 @@ with tab2:
             if df_res_plot is not None:
                 fig_res = px.scatter(df_res_plot, x='Predicted (kW)', y='Residual Error (kW)', opacity=0.3, color_discrete_sequence=['purple'])
                 fig_res.add_hline(y=0, line_dash="dash", line_color="red", line_width=2)
-                st.plotly_chart(fig_res, use_container_width=True)
+                st.plotly_chart(fig_res, width="stretch")
             else:
                 st.info("No residuals found for this model.")
                 
@@ -330,7 +349,7 @@ with tab2:
                 )
                 fig_hist.add_vline(x=0, line_dash="dash", line_color="red", line_width=2)
                 fig_hist.update_layout(yaxis_title="Frequency", xaxis_title="Residual Error (kW)")
-                st.plotly_chart(fig_hist, use_container_width=True)
+                st.plotly_chart(fig_hist, width="stretch")
             else:
                 st.info("No residuals found for this model.")
 
@@ -343,11 +362,8 @@ with tab2:
 with tab3:
     st.header("Feature Importance by Bus")
     st.markdown("""
-    For each bus, the importances of its features (voltage magnitude and angle, both lags) are summed and
-    normalized by the largest bus total (100 %). Tree-based models use impurity-based importance; linear models
-    use the absolute value of the coefficients on standardized features. These values describe how each trained
-    model uses its inputs: they are not comparable across model types and do not imply a causal relationship.
-    Bus positions on the diagram were placed manually.
+    Importance of each bus: sum of the importances of its features (magnitude and angle, both lags), normalized
+    to the most important bus. Impurity-based for the tree models, absolute standardized coefficients for the linear models.
     """)
 
     if models_dict:
@@ -454,7 +470,7 @@ with tab3:
                         fig_map.update_xaxes(visible=False)
                         fig_map.update_yaxes(visible=False)
                         
-                        st.plotly_chart(fig_map, use_container_width=True)
+                        st.plotly_chart(fig_map, width="stretch")
                         
                     with col_bar:
                         st.markdown("#### Top 15 Individual Features")
@@ -477,7 +493,7 @@ with tab3:
                             height=700,
                             margin=dict(l=0, r=0, t=30, b=0)
                         )
-                        st.plotly_chart(fig_bar, use_container_width=True)
+                        st.plotly_chart(fig_bar, width="stretch")
 
                 else:
                     st.info("No matching bus coordinates found. Ensure the dictionary keys match the feature names.")
@@ -491,20 +507,26 @@ with tab3:
 # =========================================================
 with tab4:
     st.header("Sensitivity to Simulated Measurement Errors")
-    st.markdown(r"""
-    The trained models are evaluated on the 2018 test data after errors are added to the raw voltage phasors;
-    the features are then recomputed. The target (feeder active power) is kept noise-free.
+    st.markdown("""
+    The trained models are evaluated on the 2018 test data after errors are added to the voltage phasors, within the
+    1 % TVE limit of IEEE C37.118.1. Tests 1 and 2 use random errors of increasing size; Test 3 applies a constant
+    angle offset to the reference PMU (e.g., a timing error). The persistence forecast does not use phasors, so it
+    serves as a fixed reference line.
 
-    **Tests 1 and 2 (random errors):** a random error phasor is added to every raw phasor (all phases, all buses),
-    with magnitude $|x|/\pi \cdot \mathrm{TVE_{max}} \cdot |V|$, $x \sim \mathrm{VonMises}(\mu, \kappa)$,
-    $\mathrm{TVE_{max}} = 1\,\%$ (steady-state limit of IEEE C37.118.1), and a direction uniform on $[0, 2\pi)$.
-    The error is zero-mean: these tests vary the **size** of random errors. One noise realization per level.
-
-    **Test 3 (systematic error):** a constant offset $\theta$ is added to the phase angles of the reference PMU
-    (feeder head), e.g. a timing error. All angle features are relative to this PMU, so all of them shift by $\theta$.
-
-    The persistence reference uses the measured feeder-head power, not phasors, so its error is the same at every level.
+    **Key takeaway:** the tree-based models remain better than persistence only for small errors: up to a mean TVE of
+    about 0.2–0.4 % for random errors, and below a 0.14° offset at the reference PMU.
     """)
+
+    with st.expander("Error model details"):
+        st.markdown(r"""
+        **Tests 1 and 2:** a random error phasor is added to every raw phasor (all phases, all buses), with magnitude
+        $|x|/\pi \cdot \mathrm{TVE_{max}} \cdot |V|$, $x \sim \mathrm{VonMises}(\mu, \kappa)$, $\mathrm{TVE_{max}} = 1\,\%$,
+        and a direction uniform on $[0, 2\pi)$. The error is zero-mean; one noise realization per level.
+        The features are recomputed from the noisy phasors and the target is kept noise-free.
+
+        **Test 3:** a constant offset $\theta$ is added to the phase angles of the reference PMU (feeder head).
+        All angle features are relative to this PMU, so all of them shift by $\theta$. TVE = $2\sin(|\theta|/2)$.
+        """)
 
     if not df_precision.empty and not df_accuracy.empty:
         col_st1, col_st2 = st.columns(2)
@@ -518,7 +540,7 @@ with tab4:
             # Smaller kappa = larger errors: reverse the x-axis so the error level grows from left to right
             fig_prec.update_xaxes(autorange="reversed")
             fig_prec.update_layout(xaxis_title="κ (von Mises concentration)", yaxis_title="RMSE (kW)")
-            st.plotly_chart(fig_prec, use_container_width=True)
+            st.plotly_chart(fig_prec, width="stretch")
 
         with col_st2:
             st.markdown(r"#### Test 2 — Error magnitude ($\mu$ sweep, $\kappa = 2$)")
@@ -528,7 +550,7 @@ with tab4:
 
             fig_acc = px.line(df_accuracy, x='Stress_Value', y='Test_RMSE', color='Model', markers=True)
             fig_acc.update_layout(xaxis_title="Stress level s (µ = 20π·s)", yaxis_title="RMSE (kW)")
-            st.plotly_chart(fig_acc, use_container_width=True)
+            st.plotly_chart(fig_acc, width="stretch")
 
         if not df_bias.empty:
             st.markdown(r"#### Test 3 — Angle offset at the reference PMU (systematic error)")
@@ -536,7 +558,7 @@ with tab4:
                        "(1 µs of time error ≈ 0.022° at 60 Hz). No random noise is added in this test.")
             fig_bias = px.line(df_bias, x='Stress_Value', y='Test_RMSE', color='Model', markers=True)
             fig_bias.update_layout(xaxis_title="Angle offset θ at the reference PMU (deg)", yaxis_title="RMSE (kW)")
-            st.plotly_chart(fig_bias, use_container_width=True)
+            st.plotly_chart(fig_bias, width="stretch")
 
     else:
         st.warning("Stress test CSV results not found in the `reports/` folder.")
